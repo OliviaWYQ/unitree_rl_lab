@@ -5,6 +5,7 @@
 
 #include <unitree/common/thread/recurrent_thread.hpp>
 #include "BaseState.h"
+#include "FSM/FSMState.h"
 #include <spdlog/spdlog.h>
 #include <yaml-cpp/yaml.h>
 
@@ -110,8 +111,29 @@ private:
                 }
             }
         }
+
+        // Keyboard fallback: press Enter to cycle to next FSM state
+        if (FSMState::keyboard && (FSMState::keyboard->key() == "\r" || FSMState::keyboard->key() == "\n") && !enter_pressed_last_)
+        {
+            enter_pressed_last_ = true;
+            int cur_idx = -1;
+            for (int i = 0; i < (int)states.size(); i++) {
+                if (states[i]->isState(currentState->getState())) { cur_idx = i; break; }
+            }
+            if (cur_idx >= 0) {
+                int next_idx = (cur_idx + 1) % states.size();
+                spdlog::info("FSM: Keyboard switch from {} to {}", currentState->getStateString(), states[next_idx]->getStateString());
+                currentState->exit();
+                currentState = states[next_idx];
+                currentState->enter();
+            }
+        }
+        if (FSMState::keyboard && FSMState::keyboard->key() != "\r" && FSMState::keyboard->key() != "\n") {
+            enter_pressed_last_ = false;
+        }
     }
 
     std::shared_ptr<BaseState> currentState;
     unitree::common::RecurrentThreadPtr fsm_thread_;
+    bool enter_pressed_last_ = false;
 };

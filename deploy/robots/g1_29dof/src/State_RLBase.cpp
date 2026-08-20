@@ -14,17 +14,17 @@ REGISTER_OBSERVATION(keyboard_velocity_commands)
     static auto cfg = env->cfg["commands"]["base_velocity"]["ranges"];
 
     static std::unordered_map<std::string, std::vector<float>> key_commands = {
-        {"w", {1.0f, 0.0f, 0.0f}},
-        {"s", {-1.0f, 0.0f, 0.0f}},
-        {"a", {0.0f, 1.0f, 0.0f}},
-        {"d", {0.0f, -1.0f, 0.0f}},
-        {"q", {0.0f, 0.0f, 1.0f}},
-        {"e", {0.0f, 0.0f, -1.0f}}
+        {"w", {0.3f, 0.0f, 0.0f}},
+        {"s", {-0.2f, 0.0f, 0.0f}},
+        {"a", {0.0f, 0.15f, 0.0f}},
+        {"d", {0.0f, -0.15f, 0.0f}},
+        {"q", {0.0f, 0.0f, 0.1f}},
+        {"e", {0.0f, 0.0f, -0.1f}},
+        {" ", {0.0f, 0.0f, 0.0f}}   // space to stop
     };
-    std::vector<float> cmd = {0.0f, 0.0f, 0.0f};
+    static std::vector<float> cmd = {0.0f, 0.0f, 0.0f};
     if (key_commands.find(key) != key_commands.end())
     {
-        // TODO: smooth and limit the velocity commands
         cmd = key_commands[key];
     }
     return cmd;
