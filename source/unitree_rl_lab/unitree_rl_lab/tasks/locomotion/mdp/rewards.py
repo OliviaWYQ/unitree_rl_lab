@@ -9,7 +9,7 @@ except ImportError:
     from isaaclab.utils.math import quat_rotate_inverse as quat_apply_inverse
 from isaaclab.assets import Articulation, RigidObject
 from isaaclab.managers import SceneEntityCfg
-from isaaclab.sensors import ContactSensor
+from isaaclab.sensors import ContactSensor, RayCaster
 
 if TYPE_CHECKING:
     from isaaclab.envs import ManagerBasedRLEnv
@@ -41,6 +41,36 @@ def stand_still(
 """
 Robot.
 """
+
+
+def base_height_l2_safe(
+    env: ManagerBasedRLEnv,
+    minimum_height: float,
+    asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
+    sensor_cfg: SceneEntityCfg | None = None,
+) -> torch.Tensor:
+    """Penalize the asset root height dropping below ``minimum_height`` above the terrain.
+
+    NaN-safe version of ``isaaclab.envs.mdp.rewards.base_height_l2``: on rough
+    terrain, missed PhysX rays return NaN/Inf hit points. Using those raw hits
+    (as the base implementation does) makes the adjusted target NaN, which
+    poisons the summed per-step reward and can zero out the entire reward
+    signal once a NaN-sanitizing wrapper is applied.
+    """
+    asset: RigidObject = env.scene[asset_cfg.name]
+    root_z = asset.data.root_pos_w[:, 2]
+
+    if sensor_cfg is not None:
+        sensor: RayCaster = env.scene[sensor_cfg.name]
+        # terrain height under the robot; missed rays contribute 0 (flat reference)
+        hits_z = sensor.data.ray_hits_w[..., 2]
+        hits_z = torch.nan_to_num(hits_z, nan=0.0, posinf=0.0, neginf=0.0)
+        terrain_z = torch.mean(hits_z, dim=1)
+    else:
+        terrain_z = 0.0
+
+    height_above_terrain = root_z - terrain_z
+    return torch.square(torch.clamp(minimum_height - height_above_terrain, min=0.0))
 
 
 def orientation_l2(

@@ -177,6 +177,30 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
         print_dict(video_kwargs, nesting=4)
         env = gym.wrappers.RecordVideo(env, **video_kwargs)
 
+    # sanitize NaN/Inf from observations and rewards before they reach the runner.
+    # rough terrain contact blowups can produce NaN in physics sensors which would
+    # poison the policy and its observation normalizers.
+    class SanitizeEnv(gym.Wrapper):
+        def _san(self, x):
+            if isinstance(x, dict):
+                return {k: self._san(v) for k, v in x.items()}
+            if isinstance(x, torch.Tensor):
+                return torch.nan_to_num(x, nan=0.0, posinf=0.0, neginf=0.0)
+            return x
+
+        def step(self, action):
+            obs, rew, terminated, truncated, info = self.env.step(action)
+            return self._san(obs), self._san(rew), terminated, truncated, info
+
+        def reset(self, **kwargs):
+            obs, info = self.env.reset(**kwargs)
+            return self._san(obs), info
+
+        def get_observations(self):
+            return self._san(self.env.get_observations())
+
+    env = SanitizeEnv(env)
+
     # wrap around environment for rsl-rl
     env = RslRlVecEnvWrapper(env, clip_actions=agent_cfg.clip_actions)
 
